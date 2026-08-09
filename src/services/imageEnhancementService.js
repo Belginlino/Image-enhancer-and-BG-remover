@@ -1,21 +1,32 @@
 import { calculateOutputDimensions } from '../utils/imageDimensions';
-import { createCanvas, applyEnhancementPipeline, renderHighDefUpscale, canvasToBlob } from '../utils/canvasUtils';
+import { createCanvas, canvasToBlob } from '../utils/canvasUtils';
+import { checkBackendHealth } from './backendHealthService';
+import { calculatePixelDifference } from '../ai/validation/pixelDifferenceCheck';
 
-/**
- * Presets mapping to default enhancement parameters.
- */
 export const ENHANCEMENT_PRESETS = {
   standard: {
-    label: 'Standard',
+    label: 'Auto Enhance',
     description: 'Balanced overall sharpening & detail recovery.',
     sharpness: 35,
     noiseReduction: 20,
     detailRecovery: 40,
     texture: 30,
-    faceEnhancement: false,
+    faceEnhancement: true,
     colorEnhancement: true,
     deblur: false,
-    compressionArtifactRemoval: false
+    compressionArtifactRemoval: true
+  },
+  groupPhoto: {
+    label: 'Group Photo',
+    description: 'Multi-person face restoration, clothing edge definition & 4K super-res.',
+    sharpness: 40,
+    noiseReduction: 30,
+    detailRecovery: 65,
+    texture: 40,
+    faceEnhancement: true,
+    colorEnhancement: true,
+    deblur: true,
+    compressionArtifactRemoval: true
   },
   portrait: {
     label: 'Portrait',
@@ -24,6 +35,18 @@ export const ENHANCEMENT_PRESETS = {
     noiseReduction: 35,
     detailRecovery: 50,
     texture: 20,
+    faceEnhancement: true,
+    colorEnhancement: true,
+    deblur: true,
+    compressionArtifactRemoval: true
+  },
+  oldPhoto: {
+    label: 'Photo Restore',
+    description: 'Grain removal, contrast reconstruction & vintage clarity.',
+    sharpness: 45,
+    noiseReduction: 60,
+    detailRecovery: 70,
+    texture: 40,
     faceEnhancement: true,
     colorEnhancement: true,
     deblur: true,
@@ -42,7 +65,7 @@ export const ENHANCEMENT_PRESETS = {
     compressionArtifactRemoval: false
   },
   text: {
-    label: 'Text & Screenshot',
+    label: 'Text & Document',
     description: 'High-contrast font boundaries & UI artifact elimination.',
     sharpness: 70,
     noiseReduction: 40,
@@ -53,20 +76,8 @@ export const ENHANCEMENT_PRESETS = {
     deblur: true,
     compressionArtifactRemoval: true
   },
-  oldPhoto: {
-    label: 'Old Photo',
-    description: 'Grain removal, contrast reconstruction & vintage clarity.',
-    sharpness: 45,
-    noiseReduction: 60,
-    detailRecovery: 70,
-    texture: 40,
-    faceEnhancement: true,
-    colorEnhancement: true,
-    deblur: true,
-    compressionArtifactRemoval: true
-  },
   maxDetail: {
-    label: 'Maximum Detail',
+    label: 'Max Quality',
     description: 'Ultra-sharp spatial feature synthesis & HD texture recovery.',
     sharpness: 80,
     noiseReduction: 25,
@@ -80,78 +91,96 @@ export const ENHANCEMENT_PRESETS = {
 };
 
 /**
- * Service function for AI Image Enhancement & Super-Resolution Upscaling.
+ * Service function for Real-ESRGAN + GFPGAN AI Image Enhancement & Super-Resolution.
  */
-export async function enhanceImage(imageElement, options = {}, onProgress = () => {}) {
+export async function enhanceImage(imageInput, options = {}, onProgress = () => {}) {
   const {
     preset = 'standard',
-    scalePreset = '4k', // '2x', '4x', '4k', 'original', 'custom'
+    scalePreset = '4k',
     customWidth = null,
     customHeight = null,
     lockAspect = true,
-    // Custom sliders overriding preset if specified
-    sharpness,
-    noiseReduction,
-    detailRecovery,
-    texture,
-    faceEnhancement,
-    colorEnhancement,
-    deblur,
-    compressionArtifactRemoval
+    faceEnhancement = true,
+    denoiseMode = 'AUTO'
   } = options;
 
-  onProgress({ stage: 'Analyzing image resolution & artifacts...', progress: 15 });
+  onProgress({ stage: 'Checking Python AI server status...', progress: 10 });
 
-  const presetConfig = ENHANCEMENT_PRESETS[preset] || ENHANCEMENT_PRESETS.standard;
+  const health = await checkBackendHealth();
 
-  const activeControls = {
-    sharpness: sharpness !== undefined ? sharpness : presetConfig.sharpness,
-    noiseReduction: noiseReduction !== undefined ? noiseReduction : presetConfig.noiseReduction,
-    detailRecovery: detailRecovery !== undefined ? detailRecovery : presetConfig.detailRecovery,
-    texture: texture !== undefined ? texture : presetConfig.texture,
-    faceEnhancement: faceEnhancement !== undefined ? faceEnhancement : presetConfig.faceEnhancement,
-    colorEnhancement: colorEnhancement !== undefined ? colorEnhancement : presetConfig.colorEnhancement,
-    deblur: deblur !== undefined ? deblur : presetConfig.deblur,
-    compressionArtifactRemoval: compressionArtifactRemoval !== undefined ? compressionArtifactRemoval : presetConfig.compressionArtifactRemoval
-  };
-
-  const origWidth = imageElement.naturalWidth || imageElement.width;
-  const origHeight = imageElement.naturalHeight || imageElement.height;
-
-  // Calculate target upscaled dimensions maintaining exact aspect ratio
+  const origWidth = imageInput.naturalWidth || imageInput.width || 1920;
+  const origHeight = imageInput.naturalHeight || imageInput.height || 1080;
   const targetDims = calculateOutputDimensions(origWidth, origHeight, scalePreset, customWidth, customHeight, lockAspect);
 
-  onProgress({ stage: 'Recovering micro-details & textures...', progress: 35 });
+  const scaleFactor = targetDims.scale || 2.0;
 
-  // Pass 1: Render source to initial high quality canvas
+  // Prepare source canvas for pixel difference comparison
   const srcCanvas = createCanvas(origWidth, origHeight);
   const srcCtx = srcCanvas.getContext('2d');
-  srcCtx.drawImage(imageElement, 0, 0);
+  srcCtx.drawImage(imageInput, 0, 0);
 
-  // Apply AI Enhancement Filters (Sharpening, De-noising, Face/Detail recovery)
-  const origImageData = srcCtx.getImageData(0, 0, origWidth, origHeight);
-  const enhancedImageData = applyEnhancementPipeline(origImageData, activeControls);
+  if (health.isAvailable) {
+    onProgress({ stage: `Connecting to Real-ESRGAN AI Backend (${health.device.toUpperCase()})...`, progress: 25 });
 
-  srcCtx.putImageData(enhancedImageData, 0, 0);
+    try {
+      const srcBlob = await canvasToBlob(srcCanvas, 'image/png');
+      const formData = new FormData();
+      formData.append('file', srcBlob, 'input.png');
+      formData.append('scale', scaleFactor.toString());
+      formData.append('face_restoration', faceEnhancement ? 'true' : 'false');
+      formData.append('denoise', denoiseMode);
 
-  onProgress({ stage: `Upscaling to ${targetDims.width} × ${targetDims.height} (${targetDims.label})...`, progress: 70 });
+      onProgress({ stage: `Executing Real-ESRGAN + GFPGAN AI Super-Resolution...`, progress: 55 });
 
-  // Pass 2: High Definition Progressive Resampling & Super-Resolution
-  const finalCanvas = await renderHighDefUpscale(srcCanvas, targetDims.width, targetDims.height);
+      const response = await fetch('http://localhost:8000/api/enhance', {
+        method: 'POST',
+        body: formData
+      });
 
-  onProgress({ stage: 'Finalizing enhanced 4K canvas...', progress: 100 });
+      if (response.ok) {
+        onProgress({ stage: 'Processing enhanced AI output...', progress: 85 });
+        const resBlob = await response.blob();
+        const imgUrl = URL.createObjectURL(resBlob);
+        const enhancedImg = await loadImageFromUrl(imgUrl);
 
-  const blob = await canvasToBlob(finalCanvas, 'image/png');
+        const outCanvas = createCanvas(enhancedImg.width, enhancedImg.height);
+        const outCtx = outCanvas.getContext('2d');
+        outCtx.drawImage(enhancedImg, 0, 0);
 
-  return {
-    blob,
-    url: URL.createObjectURL(blob),
-    width: targetDims.width,
-    height: targetDims.height,
-    scale: targetDims.scale,
-    is4K: targetDims.width >= 3840 || targetDims.height >= 3840,
-    originalWidth: origWidth,
-    originalHeight: origHeight,
-    canvas: finalCanvas
-  };
+        // Empirical Pixel Difference Check
+        const diffMetrics = calculatePixelDifference(srcCanvas, outCanvas);
+
+        onProgress({ stage: 'Finalizing 4K AI restoration...', progress: 100 });
+
+        return {
+          blob: resBlob,
+          url: imgUrl,
+          width: enhancedImg.width,
+          height: enhancedImg.height,
+          scale: scaleFactor,
+          is4K: enhancedImg.width >= 3840 || enhancedImg.height >= 3840,
+          originalWidth: origWidth,
+          originalHeight: origHeight,
+          canvas: outCanvas,
+          isBackendAI: true,
+          pixelDiff: diffMetrics
+        };
+      }
+    } catch (err) {
+      console.error('[AI Service] FastAPI backend enhancement error:', err);
+    }
+  }
+
+  // If backend is unavailable, throw error so UI displays server offline alert
+  throw new Error('AI enhancement service unavailable. Python AI Backend server is offline.');
+}
+
+function loadImageFromUrl(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
 }

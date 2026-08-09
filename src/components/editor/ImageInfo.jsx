@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileText, HardDrive, Maximize2, Ratio, Sparkles, CheckCircle2 } from 'lucide-react';
+import { FileText, Sparkles, CheckCircle2, UserCheck, Cpu } from 'lucide-react';
 import { formatBytes, getResolutionCategory } from '../../utils/imageDimensions';
 
 export function ImageInfo({ currentImage, processedResult, activeTool }) {
@@ -11,6 +11,7 @@ export function ImageInfo({ currentImage, processedResult, activeTool }) {
   const outCat = getResolutionCategory(outWidth, outHeight);
 
   const isUpscaled = outWidth > currentImage.width || outHeight > currentImage.height;
+  const scaleFactor = (outWidth / currentImage.width).toFixed(1);
 
   return (
     <div className="bg-surface border border-border rounded-2xl p-4 space-y-4 shadow-sm">
@@ -22,7 +23,7 @@ export function ImageInfo({ currentImage, processedResult, activeTool }) {
         
         {processedResult && isUpscaled && (
           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-            {outCat.is4K ? 'AI Upscaled 4K' : `${(outWidth / currentImage.width).toFixed(1)}× Increase`}
+            {outCat.is4K ? 'AI 4K Target' : `${scaleFactor}× Super-Res`}
           </span>
         )}
       </div>
@@ -75,17 +76,25 @@ export function ImageInfo({ currentImage, processedResult, activeTool }) {
       {processedResult && (
         <div className="mt-3 pt-3 border-t border-border/60 bg-surface-hover/50 rounded-xl p-3 space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-text-muted font-medium">Output Dimensions:</span>
+            <span className="text-text-muted font-medium">Enhanced Dimensions:</span>
             <span className="font-extrabold text-indigo-600 dark:text-indigo-400">
-              {outWidth} × {outHeight}
+              {outWidth} × {outHeight} ({scaleFactor}×)
             </span>
           </div>
 
           <div className="flex items-center justify-between text-xs">
-            <span className="text-text-muted font-medium">Quality Tier:</span>
+            <span className="text-text-muted font-medium">Face Restoration:</span>
             <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{origCat.is4K ? 'Native 4K Quality' : outCat.category}</span>
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>Multi-Face Active</span>
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-text-muted font-medium">AI Super-Res Engine:</span>
+            <span className="font-bold text-indigo-500 flex items-center gap-1">
+              <Cpu className="w-3.5 h-3.5" />
+              <span>Real-ESRGAN Tile Engine</span>
             </span>
           </div>
         </div>

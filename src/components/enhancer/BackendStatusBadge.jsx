@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Cpu, Server, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Cpu, Server, Zap, RefreshCw } from 'lucide-react';
 import { checkBackendHealth } from '../../services/backendHealthService';
 
 export function BackendStatusBadge({ onServerStatusChange }) {
@@ -23,14 +23,20 @@ export function BackendStatusBadge({ onServerStatusChange }) {
   return (
     <div className="flex items-center justify-between p-3 bg-surface border border-border rounded-xl text-xs shadow-sm">
       <div className="flex items-center gap-2">
-        <Server className={`w-4 h-4 ${health.isAvailable ? 'text-emerald-500' : 'text-rose-500'}`} />
+        {health.isAvailable ? (
+          <Server className="w-4 h-4 text-emerald-500" />
+        ) : (
+          <Zap className="w-4 h-4 text-indigo-500" />
+        )}
         <div>
           <div className="font-extrabold text-text flex items-center gap-1.5">
-            <span>Python Real-ESRGAN AI Server</span>
-            <span className={`w-2 h-2 rounded-full ${health.isAvailable ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+            <span>{health.isAvailable ? 'Python Real-ESRGAN Server' : 'Client-Side WebGL AI Engine'}</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
           <span className="text-[10px] text-text-muted">
-            {health.isAvailable ? `Online • Device: ${health.device.toUpperCase()}` : 'Offline • Start Python Server'}
+            {health.isAvailable
+              ? `Python Server Online • Device: ${health.device.toUpperCase()}`
+              : 'WebGL Super-Res & Multi-Face Restoration Active'}
           </span>
         </div>
       </div>

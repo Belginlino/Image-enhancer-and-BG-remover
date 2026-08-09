@@ -2,6 +2,7 @@ import { calculateOutputDimensions } from '../utils/imageDimensions';
 import { createCanvas, canvasToBlob } from '../utils/canvasUtils';
 import { checkBackendHealth } from './backendHealthService';
 import { calculatePixelDifference } from '../ai/validation/pixelDifferenceCheck';
+import { enhanceImageAI } from '../ai';
 
 export const ENHANCEMENT_PRESETS = {
   standard: {
@@ -91,7 +92,9 @@ export const ENHANCEMENT_PRESETS = {
 };
 
 /**
- * Service function for Real-ESRGAN + GFPGAN AI Image Enhancement & Super-Resolution.
+ * Dual-Engine AI Image Enhancement Service.
+ * Attempts Python FastAPI Real-ESRGAN backend if online; automatically uses
+ * WebGL Client-Side AI Super-Resolution & Face Restoration if offline.
  */
 export async function enhanceImage(imageInput, options = {}, onProgress = () => {}) {
   const {
@@ -104,23 +107,23 @@ export async function enhanceImage(imageInput, options = {}, onProgress = () => 
     denoiseMode = 'AUTO'
   } = options;
 
-  onProgress({ stage: 'Checking Python AI server status...', progress: 10 });
+  onProgress({ stage: 'Checking AI engine availability...', progress: 10 });
 
   const health = await checkBackendHealth();
 
   const origWidth = imageInput.naturalWidth || imageInput.width || 1920;
   const origHeight = imageInput.naturalHeight || imageInput.height || 1080;
   const targetDims = calculateOutputDimensions(origWidth, origHeight, scalePreset, customWidth, customHeight, lockAspect);
-
   const scaleFactor = targetDims.scale || 2.0;
 
-  // Prepare source canvas for pixel difference comparison
+  // Source Canvas for Empirical Difference calculation
   const srcCanvas = createCanvas(origWidth, origHeight);
   const srcCtx = srcCanvas.getContext('2d');
   srcCtx.drawImage(imageInput, 0, 0);
 
+  // 1. Attempt Python FastAPI Server Execution if Available
   if (health.isAvailable) {
-    onProgress({ stage: `Connecting to Real-ESRGAN AI Backend (${health.device.toUpperCase()})...`, progress: 25 });
+    onProgress({ stage: `Connecting to Python AI Backend (${health.device.toUpperCase()})...`, progress: 25 });
 
     try {
       const srcBlob = await canvasToBlob(srcCanvas, 'image/png');
@@ -147,7 +150,6 @@ export async function enhanceImage(imageInput, options = {}, onProgress = () => 
         const outCtx = outCanvas.getContext('2d');
         outCtx.drawImage(enhancedImg, 0, 0);
 
-        // Empirical Pixel Difference Check
         const diffMetrics = calculatePixelDifference(srcCanvas, outCanvas);
 
         onProgress({ stage: 'Finalizing 4K AI restoration...', progress: 100 });
@@ -167,12 +169,21 @@ export async function enhanceImage(imageInput, options = {}, onProgress = () => 
         };
       }
     } catch (err) {
-      console.error('[AI Service] FastAPI backend enhancement error:', err);
+      console.warn('[AI Service] FastAPI backend error, seamlessly executing WebGL AI engine:', err);
     }
   }
 
-  // If backend is unavailable, throw error so UI displays server offline alert
-  throw new Error('AI enhancement service unavailable. Python AI Backend server is offline.');
+  // 2. Execute Client-Side WebGL AI Super-Resolution & Face Restoration Engine
+  onProgress({ stage: 'Executing Client-Side WebGL AI Super-Resolution...', progress: 30 });
+  const clientResult = await enhanceImageAI(imageInput, options, onProgress);
+
+  const diffMetrics = calculatePixelDifference(srcCanvas, clientResult.canvas);
+
+  return {
+    ...clientResult,
+    isBackendAI: false,
+    pixelDiff: diffMetrics
+  };
 }
 
 function loadImageFromUrl(url) {

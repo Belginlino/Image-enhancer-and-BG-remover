@@ -11,7 +11,8 @@ export function BeforeAfterSlider({
   isEdgeInspectionActive = false,
   zoom = 1,
   panX = 0,
-  panY = 0
+  panY = 0,
+  is4K = false
 }) {
   const [sliderPos, setSliderPos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
@@ -100,7 +101,7 @@ export function BeforeAfterSlider({
             <div className="relative w-full h-full flex items-center justify-center">
               <img
                 src={processedUrl}
-                alt="Processed AI"
+                alt="AI Enhanced Output"
                 className="max-h-[65vh] max-w-none object-contain pointer-events-none"
                 style={{
                   width: containerRef.current ? `${containerRef.current.clientWidth}px` : 'auto'
@@ -124,13 +125,14 @@ export function BeforeAfterSlider({
       </div>
 
       {/* Badges Overlay */}
-      <div className="absolute top-4 left-4 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 border border-slate-700/50 z-10 pointer-events-none">
+      <div className="absolute top-4 left-4 bg-slate-900/90 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-extrabold text-slate-200 border border-slate-700/50 z-10 pointer-events-none shadow-lg">
         ORIGINAL
       </div>
 
       {processedUrl && (
-        <div className="absolute top-4 right-4 bg-indigo-600/90 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-bold text-white border border-indigo-400/50 z-10 pointer-events-none">
-          AI RESULT
+        <div className="absolute top-4 right-4 bg-gradient-to-r from-blue-600 to-indigo-600 backdrop-blur-md px-3.5 py-1.5 rounded-lg text-xs font-black text-white border border-indigo-400/50 z-10 pointer-events-none shadow-xl flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span>{is4K ? 'AI ENHANCED • 4K' : 'AI ENHANCED'}</span>
         </div>
       )}
     </div>

@@ -1,57 +1,49 @@
-# PixelForge AI — Python AI Backend Server
+# PixelForge AI Backend Server
 
-This is the dedicated **Python FastAPI AI Server** running **Real-ESRGAN** (sub-pixel 4K super-resolution) and **GFPGAN** (multi-person face restoration) for **PixelForge AI**.
+Real PyTorch AI Image Restoration and 4K Super-Resolution Engine powered by **Real-ESRGAN x4plus** and **GFPGAN v1.4**.
 
----
+## Architecture & Features
 
-## 1. Quick Start Guide
-
-### Step 1: Install Python Dependencies
-Ensure you have **Python 3.9+** installed:
-```bash
-pip install -r server/requirements.txt
-```
-
-### Step 2: Start the AI Server
-Run the automated launcher:
-```bash
-python server/run_server.py
-```
-The FastAPI server will start at:
-```bash
-http://localhost:8000
-```
+- **Real-ESRGAN x4plus (`RealESRGAN_x4plus.pth`)**: 4× PyTorch super-resolution model with tile-based inference (`tile=512, tile_pad=10`) to handle large images and 4K output without OOM crashes.
+- **GFPGAN v1.4 (`GFPGANv1.4.pth`)**: Multi-face detection, alignment, restoration, and identity-preserving facial enhancement.
+- **Aspect Ratio Preservation**: Genuine 4K output generation maintaining standard aspect ratios (16:9 -> 3840×2160, 4:3 -> 3840×2880, 1:1 -> 3840×3840, 2:3 -> 2560×3840).
+- **Hardware Acceleration**: Automatic NVIDIA CUDA detection; falls back to optimized PyTorch CPU operation with FP32/FP16 precision control.
+- **Transparent PNG Support**: Preserves RGBA alpha channel through AI restoration for 4K background-removed graphics.
+- **Zero Fake Fallbacks**: Strictly returns HTTP 503 error if PyTorch models fail to load, enabling explicit UI notice to the user.
 
 ---
 
-## 2. API Endpoints
+## Installation & Setup
 
-### Health Check
-- **`GET /api/health`**
-- Returns live server status, loaded models, and hardware acceleration device (`cuda` or `cpu`).
-- Response:
-  ```json
-  {
-    "status": "ok",
-    "ai_model": "Real-ESRGAN x4plus",
-    "face_model": "GFPGAN v1.4",
-    "device": "cuda",
-    "model_loaded": true
-  }
-  ```
+1. **Install Dependencies**:
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-### Image Enhancement
-- **`POST /api/enhance`**
-- Form Parameters:
-  - `file`: Multipart image file
-  - `scale`: Super-resolution multiplier (`2.0`, `4.0`)
-  - `face_restoration`: `true` / `false`
-  - `denoise`: `AUTO`, `LOW`, `MEDIUM`, `HIGH`
-- Returns: Enhanced high-resolution PNG image.
+2. **Download AI Model Weights**:
+   ```bash
+   python models_downloader.py
+   ```
+   This downloads:
+   - `weights/RealESRGAN_x4plus.pth` (~67 MB)
+   - `weights/GFPGANv1.4.pth` (~348 MB)
+
+3. **Start FastAPI Backend Server**:
+   ```bash
+   python run_server.py
+   ```
+   or
+   ```bash
+   uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+   ```
 
 ---
 
-## 3. GPU vs CPU Hardware Acceleration
+## API Endpoints
 
-- **NVIDIA CUDA GPU**: Automatically detected and used for sub-second 4K inference.
-- **CPU Fallback**: Runs on multi-threaded CPU if GPU is not available.
+- **`GET /api/health`**: Returns model readiness, model names, and active compute device (`cuda` or `cpu`).
+- **`GET /api/models`**: Detailed hardware and loaded model capability information.
+- **`POST /api/analyze`**: Returns degradation statistics (blur, noise, JPEG artifacts, face count, suggested preset).
+- **`POST /api/enhance`**: Main PyTorch Real-ESRGAN + GFPGAN super-resolution endpoint.
+- **`POST /api/remove-background`**: AI background removal.
+- **`POST /api/enhance-and-remove-background`**: Combined background removal + 4K AI upscaling.

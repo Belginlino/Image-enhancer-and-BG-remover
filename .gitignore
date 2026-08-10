@@ -1,3 +1,12 @@
+# Python & PyTorch model weights
+*.pth
+weights/
+**/weights/
+gfpgan/
+**/gfpgan/
+__pycache__/
+*.pyc
+
 # Logs
 logs
 *.log
